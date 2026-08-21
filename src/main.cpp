@@ -1,15 +1,22 @@
+#define VK_USE_PLATFORM_WIN32_KHR
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
+
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <windows.h>
+#include <GLFW/glfw3native.h>
 
 #include <iostream>
 #include <string>
 #include <stdexcept>
+#include <vector>
 #include <cstdlib>
 
 class HelloTriangleApplication
 {
 public:
-    HelloTriangleApplication(size_t in_width, size_t in_height, std::string in_name = "Vulkan Window")
+    HelloTriangleApplication(size_t in_width, size_t in_height, std::string in_name = "Vulkan Window"):
+        physicalDevice(VK_NULL_HANDLE)
     {
         init_window(in_width, in_height, in_name);
     }
@@ -24,6 +31,9 @@ public:
 private:
     GLFWwindow* window;
     VkInstance instance;
+    VkSurfaceKHR surface;
+    VkPhysicalDevice physicalDevice;
+
 
     void init_window(size_t& in_width, size_t& in_height, std::string& in_name)
     {
@@ -37,6 +47,9 @@ private:
     void initVulkan()
     {
         createInstance();
+        createSurface();
+        pickPhysicalDevice();
+        createLogicalDevice();
     }
 
     void createInstance()
@@ -64,8 +77,20 @@ private:
 
         VkResult result = vkCreateInstance(&createInfo, nullptr, &instance);
 
-        if (vkCreateInstance(&createInfo, nullptr, &instance) != VK_SUCCESS)
+        if (result != VK_SUCCESS)
             throw std::runtime_error("failed to create instance!");
+    }
+
+    void createSurface()
+    {
+        VkWin32SurfaceCreateInfoKHR createInfo{};
+        createInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+        createInfo.hwnd = glfwGetWin32Window(window);
+        createInfo.hinstance = GetModuleHandle(nullptr);
+
+        if (vkCreateWin32SurfaceKHR(instance, &createInfo, nullptr, &surface) != VK_SUCCESS)
+            throw std::runtime_error("failed to create window surface!");
+
     }
 
     void mainLoop()
@@ -82,6 +107,41 @@ private:
         vkDestroyInstance(instance, nullptr);
         glfwDestroyWindow(window);
         glfwTerminate();
+
+        vkDestroySurfaceKHR(instance, surface, nullptr);
+        vkDestroyInstance(instance, nullptr);
+    }
+
+    bool isDeviceSuitable(VkPhysicalDevice device)
+    {
+        return true;
+    }
+
+    void pickPhysicalDevice()
+    {
+        uint32_t deviceCount = 0;
+        vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
+        std::cout << "Devices: " << deviceCount << "\n";
+
+        std::vector<VkPhysicalDevice> devices(deviceCount);
+        vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
+
+        for (const auto& device : devices)
+        {
+            if (isDeviceSuitable(device))
+            {
+                physicalDevice = device;
+                break;
+            }
+        }
+
+        if (physicalDevice == VK_NULL_HANDLE)
+            throw std::runtime_error("failed to find a suitable GPU!");
+    }
+
+    void createLogicalDevice()
+    {
+
     }
 };
 
